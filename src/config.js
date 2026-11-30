@@ -62,6 +62,10 @@ const POPUP_ALLOW_HOSTS = [
 // site (softphone) plus meeting hosts we open in-app.
 const MEDIA_HOSTS = ['pmione.com', 'www.pmione.com', 'athaos.netlify.app', 'meet.google.com'];
 
+// Our own site only (no meeting hosts): origins allowed the permissions in
+// OWN_SITE_PERMISSIONS below.
+const OWN_HOSTS = ['pmione.com', 'www.pmione.com', 'athaos.netlify.app'];
+
 // Origins the app legitimately talks to via fetch/XHR/WebSocket/WebRTC. NOT
 // enforced by navigation locking (Electron doesn't gate subresources on
 // will-navigate); documented here and used only for reference/CSP if ever added.
@@ -81,6 +85,7 @@ if (IS_DEV) {
   IN_APP_NAV_HOSTS.push('localhost', '127.0.0.1');
   POPUP_ALLOW_HOSTS.push('localhost', '127.0.0.1');
   MEDIA_HOSTS.push('localhost', '127.0.0.1');
+  OWN_HOSTS.push('localhost', '127.0.0.1');
 }
 
 function hostMatches(host, patterns) {
@@ -113,17 +118,32 @@ function isPopupAllowed(urlString) {
 // players), it needs a click, and Esc always leaves it. Atha OS Dev item 013765ab
 // (Justin Norris, 2026-11-02): the button did nothing in the desktop app because
 // 'fullscreen' was not on the list, so every request was denied.
+//
+// Idle detection only from our own site. Atha OS records idle time for remote
+// Team Members while they are clocked in (HR > Remote timesheets, Atha OS #3420):
+// the IdleDetector API says whether the keyboard and mouse have been untouched
+// for a few minutes, or the screen is locked. It never sees keys, the screen or
+// other apps. Chrome asks the user once; until 1.0.9 this shell denied it, so
+// desktop-app users were "not measured".
 const MEDIA_PERMISSIONS = ['media', 'display-capture', 'notifications'];
+const OWN_SITE_PERMISSIONS = ['idle-detection'];
 const ANY_ORIGIN_PERMISSIONS = ['fullscreen'];
+
+function hostOf(urlString) {
+  try {
+    return new URL(urlString).hostname;
+  } catch {
+    return '';
+  }
+}
 
 function isPermissionAllowed(permission, urlString) {
   if (ANY_ORIGIN_PERMISSIONS.includes(permission)) return true;
-  if (!MEDIA_PERMISSIONS.includes(permission)) return false;
-  try {
-    return hostMatches(new URL(urlString).hostname, MEDIA_HOSTS);
-  } catch {
-    return false;
-  }
+  const host = hostOf(urlString);
+  if (!host) return false;
+  if (OWN_SITE_PERMISSIONS.includes(permission)) return hostMatches(host, OWN_HOSTS);
+  if (MEDIA_PERMISSIONS.includes(permission)) return hostMatches(host, MEDIA_HOSTS);
+  return false;
 }
 
 module.exports = {
@@ -134,6 +154,7 @@ module.exports = {
   IN_APP_NAV_HOSTS,
   POPUP_ALLOW_HOSTS,
   MEDIA_HOSTS,
+  OWN_HOSTS,
   KNOWN_API_HOSTS,
   isInAppNav,
   isPopupAllowed,
