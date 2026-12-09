@@ -38,6 +38,20 @@ assert.strictEqual(t.find((i) => i.role === 'cut').enabled, false);
 assert.deepStrictEqual(labels(buildContextMenuTemplate({ selectionText: 'hello', editFlags: {} }, actions)), ['copy']);
 assert.deepStrictEqual(buildContextMenuTemplate({ selectionText: '  ', editFlags: {} }, actions), []);
 
+// A photo (Dev f1c47779): Save Image As… and Copy Image, each wired to the page.
+const imgCalls = [];
+const imgActions = { ...actions, saveImage: (u) => imgCalls.push(['save', u]), copyImage: () => imgCalls.push(['copy']) };
+t = buildContextMenuTemplate({ mediaType: 'image', srcURL: 'https://x.supabase.co/storage/v1/object/sign/p.jpg?token=a', editFlags: {} }, imgActions);
+assert.deepStrictEqual(labels(t), ['Save Image As…', 'Copy Image'], 'a photo gets a menu (it was empty before)');
+t[0].click(); t[1].click();
+assert.deepStrictEqual(imgCalls, [['save', 'https://x.supabase.co/storage/v1/object/sign/p.jpg?token=a'], ['copy']]);
+// A photo with selected text: image items, a separator, then Copy.
+assert.deepStrictEqual(labels(buildContextMenuTemplate({ mediaType: 'image', srcURL: 'https://a/b.png', selectionText: 'hi', editFlags: {} }, imgActions)),
+  ['Save Image As…', 'Copy Image', 'separator', 'copy']);
+// Not a web image (e.g. file:// or no src): no image items.
+assert.deepStrictEqual(buildContextMenuTemplate({ mediaType: 'image', srcURL: 'file:///etc/x.png', editFlags: {} }, imgActions), []);
+assert.deepStrictEqual(buildContextMenuTemplate({ mediaType: 'image', srcURL: '', editFlags: {} }, imgActions), []);
+
 // wireContextMenu: the right-click event pops the menu, with replace wired to the page.
 let handler = null, popped = null;
 const wc = {
@@ -52,6 +66,12 @@ handler({}, { isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['
 assert.ok(popped && popped.o.window === 'WIN', 'the menu pops over the window');
 popped.tpl[0].click();
 assert.deepStrictEqual(calls.slice(-1), [['wc-replace', 'the']]);
+// Right-click a photo: Save downloads its URL (Save dialog), Copy copies at the click point.
+wc.downloadURL = (u) => calls.push(['wc-download', u]);
+wc.copyImageAt = (x, y) => calls.push(['wc-copyimg', x, y]);
+handler({}, { mediaType: 'image', srcURL: 'https://a/p.jpg', x: 10, y: 20, editFlags: {} });
+popped.tpl[0].click(); popped.tpl[1].click();
+assert.deepStrictEqual(calls.slice(-2), [['wc-download', 'https://a/p.jpg'], ['wc-copyimg', 10, 20]]);
 popped = null; handler({}, { editFlags: {} });
 assert.strictEqual(popped, null, 'an empty menu is never shown');
 
