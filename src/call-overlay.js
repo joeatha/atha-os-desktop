@@ -16,7 +16,8 @@
 // ring timeout (index.html clears a ring after 120 s without telling the shell).
 
 const path = require('path');
-const { BrowserWindow, screen, ipcMain } = require('electron');
+const electron = require('electron');
+const { BrowserWindow, screen, ipcMain } = electron;
 const log = require('electron-log');
 
 const WIDTH = 460;
@@ -92,6 +93,9 @@ function ensureWindow() {
     show: false,
     title: 'Incoming call',
     backgroundColor: '#0f1729',
+    // macOS: an NSPanel floats over full-screen apps by itself, so the app
+    // never has to turn into a menu-bar-only process to get there (below).
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'call-overlay-preload.js'),
       contextIsolation: true,
@@ -102,7 +106,13 @@ function ensureWindow() {
   });
   // Above full-screen apps, and on every workspace / Space.
   overlayWin.setAlwaysOnTop(true, 'screen-saver');
-  overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // skipTransformProcessType: without it Electron calls dock.hide() on macOS
+  // for visibleOnFullScreen and never shows the Dock icon again. The whole app
+  // became a menu-bar-only process after its first incoming call: no Dock dot,
+  // no Cmd-Tab, and a main window that could not be closed, minimized or
+  // focused (Joe, 12/9/2026, desktop 1.0.7–1.0.9).
+  overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  keepDockIcon();
 
   const wc = overlayWin.webContents;
   wc.on('will-navigate', (e) => e.preventDefault());
@@ -130,6 +140,19 @@ function ensureWindow() {
   return overlayWin;
 }
 
+// Belt and braces: if anything ever hid the Dock icon, put it back.
+function keepDockIcon() {
+  try {
+    const dock = process.platform === 'darwin' && electron.app && electron.app.dock;
+    if (dock && typeof dock.isVisible === 'function' && !dock.isVisible()) {
+      log.warn('call overlay: Dock icon was hidden; showing it again');
+      dock.show();
+    }
+  } catch (e) {
+    log.warn('call overlay: keepDockIcon failed', e && e.message);
+  }
+}
+
 function present() {
   if (!overlayWin || overlayWin.isDestroyed() || !pendingInfo) return;
   overlayWin.webContents.send(`${CH}:info`, pendingInfo);
@@ -139,6 +162,7 @@ function present() {
   // is typing in, so a stray Enter or space can't answer or decline.
   overlayWin.showInactive();
   overlayWin.moveTop();
+  keepDockIcon();
 }
 
 // Returns true when the pop-up is (or is about to be) on screen, so the caller

@@ -110,6 +110,9 @@ assert.strictEqual(path.basename(ow.loaded || ''), 'call-overlay.html', 'loads t
 assert.ok(!ow.loadedURL, 'never loads a URL');
 assert.ok(ow.calls.some((c) => c[0] === 'setAlwaysOnTop' && c[1] === true && c[2] === 'screen-saver'), 'floats above full-screen apps');
 assert.ok(ow.calls.some((c) => c[0] === 'setVisibleOnAllWorkspaces' && c[1] === true && c[2] && c[2].visibleOnFullScreen === true), 'on every workspace');
+// macOS: visibleOnFullScreen without skipTransformProcessType makes Electron
+// hide the Dock icon for good, turning the whole app menu-bar-only (12/9/2026).
+assert.ok(ow.calls.some((c) => c[0] === 'setVisibleOnAllWorkspaces' && c[2] && c[2].skipTransformProcessType === true), 'never hides the Dock icon');
 assert.ok(ow.calls.some((c) => c[0] === 'showInactive'), 'shown without stealing the keyboard');
 assert.ok(ow.visible, 'visible');
 // Centered on the display the cursor is on (display 2).
