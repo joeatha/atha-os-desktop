@@ -204,6 +204,9 @@ function wireNavigationLock(wc) {
 
   // Lock down any child windows (OAuth popups) too, and block webviews entirely.
   wc.on('did-create-window', (childWin) => {
+    // A photo opened from the page (a .supabase.co link) lands in this child
+    // window: give it the same right-click menu (Save Image As…, Dev f1c47779).
+    wireContextMenu(childWin.webContents, { Menu, getWindow: () => childWin });
     childWin.webContents.on('will-navigate', (e, url) => {
       if (!isInAppNav(url)) {
         e.preventDefault();

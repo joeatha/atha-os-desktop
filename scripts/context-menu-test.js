@@ -80,3 +80,4 @@ const winSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'window.js'), '
 assert.match(winSrc, /wireContextMenu\(win\.webContents/, 'window.js wires the context menu');
 assert.match(winSrc, /spellcheck: true/, 'spellcheck stays on');
 console.log('context-menu-test: ok');
+assert.match(winSrc, /wireContextMenu\(childWin\.webContents/, 'a photo opened in a child window gets the menu too (Dev f1c47779)');
