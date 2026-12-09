@@ -38,6 +38,15 @@ assert.strictEqual(t.find((i) => i.role === 'cut').enabled, false);
 assert.deepStrictEqual(labels(buildContextMenuTemplate({ selectionText: 'hello', editFlags: {} }, actions)), ['copy']);
 assert.deepStrictEqual(buildContextMenuTemplate({ selectionText: '  ', editFlags: {} }, actions), []);
 
+// Right-click a photo (Dev 3d5c96a0): Save Image As… downloads its src, Copy Image copies it.
+const imgCalls = [];
+const imgActions = { ...actions, saveImage: (u) => imgCalls.push(['save', u]), copyImage: (x, y) => imgCalls.push(['copy', x, y]) };
+t = buildContextMenuTemplate({ mediaType: 'image', srcURL: 'https://x.supabase.co/storage/v1/object/sign/p/a.jpg?token=t', x: 10, y: 20, editFlags: {} }, imgActions);
+assert.deepStrictEqual(labels(t), ['Save Image As…', 'Copy Image']);
+t[0].click(); t[1].click();
+assert.deepStrictEqual(imgCalls, [['save', 'https://x.supabase.co/storage/v1/object/sign/p/a.jpg?token=t'], ['copy', 10, 20]]);
+assert.deepStrictEqual(buildContextMenuTemplate({ mediaType: 'image', srcURL: '', editFlags: {} }, imgActions), [], 'no src, no image items');
+
 // wireContextMenu: the right-click event pops the menu, with replace wired to the page.
 let handler = null, popped = null;
 const wc = {
@@ -52,11 +61,18 @@ handler({}, { isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['
 assert.ok(popped && popped.o.window === 'WIN', 'the menu pops over the window');
 popped.tpl[0].click();
 assert.deepStrictEqual(calls.slice(-1), [['wc-replace', 'the']]);
+popped = null;
+let downloaded = null;
+wc.downloadURL = (u) => { downloaded = u; };
+handler({}, { mediaType: 'image', srcURL: 'https://x.supabase.co/a.jpg', editFlags: {} });
+popped.tpl[0].click();
+assert.strictEqual(downloaded, 'https://x.supabase.co/a.jpg', 'Save Image As… downloads the image through webContents');
 popped = null; handler({}, { editFlags: {} });
 assert.strictEqual(popped, null, 'an empty menu is never shown');
 
 // And the window actually uses it.
 const winSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'window.js'), 'utf8');
 assert.match(winSrc, /wireContextMenu\(win\.webContents/, 'window.js wires the context menu');
+assert.match(winSrc, /wireContextMenu\(childWin\.webContents/, 'child windows (a photo opened full size) get the menu too');
 assert.match(winSrc, /spellcheck: true/, 'spellcheck stays on');
 console.log('context-menu-test: ok');

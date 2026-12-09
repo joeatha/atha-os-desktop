@@ -11,13 +11,19 @@
 // and no Cut/Copy/Paste either. In Chrome the browser draws its own menu, which
 // is why the same page worked there.
 //
+// Atha OS Development 3d5c96a0 (Hazel Gonzales, 2026-12-04/12-08): right-clicking a
+// marketing-visit photo showed no "Save image as", so a vacancy's photos could not be
+// saved to attach in RentVine. Same cause: the menu above had no image items, and the
+// full-size photo opens in a child window (a .supabase.co link, POPUP_ALLOW_HOSTS) that
+// had no menu at all. Images now get Save Image As… / Copy Image, in every window.
+//
 // The template is built by a plain function (no Electron) so
 // scripts/context-menu-test.js can run it in node.
 
 /**
  * params: Electron's context-menu params (misspelledWord, dictionarySuggestions,
  *         isEditable, editFlags, selectionText).
- * actions: { replace(word), addToDictionary(word) }.
+ * actions: { replace(word), addToDictionary(word), saveImage(url), copyImage(x, y) }.
  * → a Menu template array, or [] when there is nothing worth showing.
  */
 function buildContextMenuTemplate(params, actions) {
@@ -34,6 +40,16 @@ function buildContextMenuTemplate(params, actions) {
     }
     out.push({ label: 'Add to Dictionary', click: () => actions.addToDictionary(p.misspelledWord) });
     out.push({ type: 'separator' });
+  }
+
+  if (p.mediaType === 'image' && p.srcURL && !p.isEditable) {
+    out.push({ label: 'Save Image As…', click: () => actions.saveImage(p.srcURL) });
+    out.push({ label: 'Copy Image', click: () => actions.copyImage(p.x, p.y) });
+    if (p.selectionText && String(p.selectionText).trim()) {
+      out.push({ type: 'separator' });
+      out.push({ role: 'copy', enabled: flags.canCopy !== false });
+    }
+    return out;
   }
 
   if (p.isEditable) {
@@ -54,6 +70,9 @@ function wireContextMenu(webContents, { Menu, getWindow }) {
     const template = buildContextMenuTemplate(params, {
       replace: (word) => webContents.replaceMisspelling(word),
       addToDictionary: (word) => webContents.session.addWordToSpellCheckerDictionary(word),
+      // downloadURL with no will-download handler → Electron's own Save As dialog.
+      saveImage: (url) => webContents.downloadURL(url),
+      copyImage: (x, y) => webContents.copyImageAt(x, y),
     });
     if (!template.length) return;
     Menu.buildFromTemplate(template).popup({ window: getWindow() });
